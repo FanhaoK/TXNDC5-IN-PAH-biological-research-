@@ -1,0 +1,343 @@
+############################################################################################################version
+Python 3.13.18
+FastQC v0.13.0
+multiqc, version 1.35
+fastp 1.4.0
+/home/kongfh/anaconda3/envs/chipseq/bin/bowtie2-align-s-v256 version 2.5.5
+64-bit
+Built on runnervmwhx2h
+Sun Oct 25 13:37:24 UTC 2026
+Compiler: gcc version 14.4.0 (conda-forge gcc 14.4.0-7) 
+Options: -O3 -funroll-loops -g3 -fvisibility-inlines-hidden -fmessage-length=0 -march=nocona -mtune=haswell -ftree-vectorize -fPIC -fstack-protector-strong -fno-plt -O2 -ffunction-sections -pipe -fno-merge-constants -isystem /home/kongfh/anaconda3/envs/chipseq/include -fdebug-prefix-map=/opt/conda/conda-bld/bowtie2_1792934982853/work=/usr/local/src/conda/bowtie2-2.5.5 -fdebug-prefix-map=/home/kongfh/anaconda3/envs/chipseq=/usr/local/src/conda-prefix -O3 -march=x86-64-v3 -mtune=znver3 -faligned-new -DSSE_AVX2 -DPOPCNT_CAPABILITY
+Sizeof {int, long, long long, void*, size_t, off_t}: {4, 8, 8, 8, 8, 8}
+samtools 1.25
+Using htslib 1.25
+Copyright (C) 2026 Genome Research Ltd.
+
+Samtools compilation details:
+    Features:       build=configure curses=yes 
+    CC:             x86_64-conda-linux-gnu-cc -std=gnu23
+    CPPFLAGS:       -DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/kongfh/anaconda3/envs/chipseq/include
+    CFLAGS:         -Wall -march=nocona -mtune=haswell -ftree-vectorize -fPIC -fstack-protector-strong -fno-plt -O2 -ffunction-sections -pipe -fno-merge-constants -isystem /home/kongfh/anaconda3/envs/chipseq/include -fdebug-prefix-map=/opt/conda/conda-bld/samtools_1793107535567/work=/usr/local/src/conda/samtools-1.25 -fdebug-prefix-map=/home/kongfh/anaconda3/envs/chipseq=/usr/local/src/conda-prefix
+    LDFLAGS:        -Wl,-O2 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,--disable-new-dtags -Wl,--gc-sections -Wl,--allow-shlib-undefined -Wl,-rpath,/home/kongfh/anaconda3/envs/chipseq/lib -Wl,-rpath-link,/home/kongfh/anaconda3/envs/chipseq/lib -L/home/kongfh/anaconda3/envs/chipseq/lib
+    HTSDIR:         
+    LIBS:           
+    CURSES_LIB:     -ltinfow -lncursesw
+
+HTSlib compilation details:
+    Features:       build=configure libcurl=yes S3=yes GCS=yes libdeflate=yes lzma=yes bzip2=yes plugins=yes plugin-path=/home/kongfh/anaconda3/envs/chipseq/libexec/htslib htscodecs=1.6.7
+    CC:             x86_64-conda-linux-gnu-cc -std=gnu23
+    CPPFLAGS:       -DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/kongfh/anaconda3/envs/chipseq/include
+    CFLAGS:         -Wall -march=nocona -mtune=haswell -ftree-vectorize -fPIC -fstack-protector-strong -fno-plt -O2 -ffunction-sections -pipe -fno-merge-constants -isystem /home/kongfh/anaconda3/envs/chipseq/include -fdebug-prefix-map=/opt/conda/conda-bld/htslib_1793104724132/work=/usr/local/src/conda/htslib-1.25 -fdebug-prefix-map=/home/kongfh/anaconda3/envs/chipseq=/usr/local/src/conda-prefix -fvisibility=hidden
+    LDFLAGS:        -Wl,-O2 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,--disable-new-dtags -Wl,--gc-sections -Wl,--allow-shlib-undefined -Wl,-rpath,/home/kongfh/anaconda3/envs/chipseq/lib -Wl,-rpath-link,/home/kongfh/anaconda3/envs/chipseq/lib -L/home/kongfh/anaconda3/envs/chipseq/lib -fvisibility=hidden -rdynamic
+
+HTSlib URL scheme handlers present:
+    built-in:    file, preload, data
+    libcurl:     gophers, smtp, wss, rtsp, tftp, mqtts, pop3, imaps, pop3s, ws, ftps, ftp, gopher, imap, http, https, sftp, smtps, dict, scp, mqtt, telnet
+    Amazon S3:   s3+https, s3, s3+http
+    Google Cloud Storage:        gs+http, gs+https, gs
+    crypt4gh-needed:     crypt4gh
+    mem:         mem
+bamCoverage 4.1.0
+macs3 3.1.0
+bedtools v2.31.1
+pigz 2.6
+############################################################################################################Data Download
+vim download.sh
+
+######################################################
+#!/bin/bash
+
+set -euo pipefail
+
+threads=16
+workdir="$(pwd)"
+
+mkdir -p sra fastq tmp
+
+shopt -s nullglob
+
+for srr in SRR172445{36..41}
+do
+    echo "========== Processing ${srr} =========="
+
+    # Download SRA
+    prefetch "${srr}" --max-size 100G --progress -O "${workdir}/sra/${srr}"
+
+    # Find actual SRA file
+    sra_file=$(find "${workdir}/sra/${srr}" -type f -name "${srr}.sra" -print -quit)
+
+    if [[ -z "${sra_file}" ]]; then
+        echo "ERROR: SRA file not found for ${srr}"
+        exit 1
+    fi
+
+    echo "SRA file: ${sra_file}"
+
+    # Validate SRA
+    vdb-validate "${sra_file}"
+
+    # Convert SRA to FASTQ
+    fasterq-dump "${sra_file}" --split-3 -e "${threads}" -p -O "${workdir}/fastq" -t "${workdir}/tmp"
+
+    # Compress FASTQ
+    files=("${workdir}/fastq/${srr}"*.fastq)
+
+    if (( ${#files[@]} == 0 )); then
+        echo "ERROR: No FASTQ files found"
+        exit 1
+    fi
+
+    pigz -p "${threads}" "${files[@]}"
+
+    # Validate compressed FASTQ
+    pigz -t "${workdir}/fastq/${srr}"*.fastq.gz
+
+    echo "========== ${srr} completed =========="
+
+done
+
+echo "All samples completed!"
+
+######################################################
+bash download.sh 2>&1 | tee download.log
+
+############################################################################################################FASTQ qc
+mkdir -p ./qc/raw
+
+fastqc -t 8 ./fastq/*.fastq.gz --outdir ./qc/raw
+multiqc ./qc/raw --outdir ./qc/raw
+fastqc -t 8 ./fastq/*.fastq.gz --outdir ./qc/raw 2>&1 | tee fastqc.log
+############################################################################################################hg19 Reference Genome Download
+mkdir -p genome
+
+wget -c https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.fa.gz -P ./genome
+pigz -d -p 16 ./genome/hg19.fa.gz
+bowtie2-build --threads 16 ./genome/hg19.fa ./genome/hg19
+ls -lh ./genome/
+bowtie2-inspect -s ./genome/hg19 | head -n 15
+############################################################################################################Alignment
+mkdir -p bam logs bw peaks
+vim alignment.sh
+#################################################
+
+#!/bin/bash
+
+set -euo pipefail
+
+cd ~/chip_seq/GSE191027
+
+mkdir -p bam logs
+
+# Number of concurrent samples
+jobs=3
+
+# Threads per sample
+align_threads=24
+sort_threads=4
+
+index="./genome/hg19"
+
+export align_threads sort_threads index
+
+align_sample() {
+
+    local srr="$1"
+    local out="./bam/${srr}.sorted.bam"
+
+    echo "========== Processing ${srr} =========="
+    date
+
+    # Skip completed samples
+    if [[ -s "$out" && -s "${out}.bai" ]] &&
+       samtools quickcheck "$out"; then
+        echo "${srr} already completed, skipping."
+        return 0
+    fi
+
+    # Alignment and sorting
+    bowtie2 --very-sensitive \
+        -p "${align_threads}" \
+        -x "${index}" \
+        -U ./fastq/${srr}.fastq.gz \
+        2> ./logs/${srr}.bowtie2.log \
+        | samtools sort \
+            -@ "${sort_threads}" \
+            -m 1G \
+            -o "${out}.partial.bam" -
+
+    # Check BAM integrity
+    samtools quickcheck -v "${out}.partial.bam"
+
+    # Rename completed BAM
+    mv "${out}.partial.bam" "${out}"
+
+    # Build BAM index
+    samtools index -@ 4 "${out}"
+
+    # Alignment statistics
+    samtools flagstat -@ 4 "${out}" \
+        > ./logs/${srr}.flagstat.txt
+
+    echo "========== ${srr} completed =========="
+    date
+}
+
+export -f align_sample
+
+printf '%s\n' SRR172445{35..41} | \
+    xargs -P "${jobs}" -n 1 bash -c \
+    'set -euo pipefail; align_sample "$1"' _
+
+echo "All alignments completed!"
+#################################################
+bash -n alignment.sh
+set -o pipefail
+bash alignment.sh 2>&1 | tee alignment.log
+
+grep "overall alignment rate" ./logs/*.bowtie2.log
+mkdir -p qc/alignment
+
+multiqc ./logs --outdir ./qc/alignment
+qc/alignment/multiqc_report.html
+############################################################################################################Blacklist Filtering 
+wget -c https://raw.githubusercontent.com/Boyle-Lab/Blacklist/master/lists/hg19-blacklist.v2.bed.gz -P ./genome
+gunzip -k ./genome/hg19-blacklist.v2.bed.gz
+head ./genome/hg19-blacklist.v2.bed
+vim filter_bam.sh
+#################################################
+
+#!/bin/bash
+
+set -euo pipefail
+
+cd ~/chip_seq/GSE191027
+
+mkdir -p bam logs
+
+threads=8
+jobs=3
+
+blacklist="./genome/hg19-blacklist.v2.bed"
+
+# Add mitochondrial chromosome to blacklist
+cp "${blacklist}" ./genome/exclude_regions.bed
+
+samtools idxstats ./bam/SRR17244535.sorted.bam \
+    | awk 'BEGIN{OFS="\t"} $1=="chrM" && $2>0 {print $1,0,$2,"chrM"}' \
+    >> ./genome/exclude_regions.bed
+
+export threads
+
+process_bam() {
+
+    local srr="$1"
+
+    echo "========== Processing ${srr} =========="
+
+    # 1. MAPQ filtering
+    samtools view -@ "${threads}" \
+        -b -q 30 -F 2820 \
+        -o ./bam/${srr}.filtered.bam \
+        ./bam/${srr}.sorted.bam
+
+    # 2. Mark duplicate reads
+    samtools markdup -@ "${threads}" -s \
+        ./bam/${srr}.filtered.bam \
+        ./bam/${srr}.marked.bam \
+        2> ./logs/${srr}.markdup.log
+
+    # 3. Remove duplicates and blacklist reads
+    samtools view -@ "${threads}" -u -F 1024 \
+        ./bam/${srr}.marked.bam \
+        | bedtools intersect -v \
+            -abam stdin \
+            -b ./genome/exclude_regions.bed \
+        | samtools sort -@ "${threads}" \
+            -o ./bam/${srr}.final.bam -
+
+    # 4. Index final BAM
+    samtools index -@ "${threads}" \
+        ./bam/${srr}.final.bam
+
+    # 5. Check BAM
+    samtools quickcheck -v \
+        ./bam/${srr}.final.bam
+
+    # 6. Final alignment statistics
+    samtools flagstat -@ "${threads}" \
+        ./bam/${srr}.final.bam \
+        > ./logs/${srr}.final.flagstat.txt
+
+    echo "========== ${srr} completed =========="
+}
+
+export -f process_bam
+
+printf '%s\n' SRR172445{35..41} | \
+    xargs -P "${jobs}" -n 1 bash -c \
+    'set -euo pipefail; process_bam "$1"' _
+
+echo "All BAM filtering completed!"
+#################################################
+printf "Sample\tRaw_reads\tFinal_reads\n"
+
+for srr in SRR172445{35..41}
+do
+    raw=$(samtools view -@ 8 -c ./bam/${srr}.sorted.bam)
+    final=$(samtools view -@ 8 -c ./bam/${srr}.final.bam)
+
+    printf "%s\t%s\t%s\n" "$srr" "$raw" "$final"
+done
+grep -E "EXAMINED:|DUPLICATE TOTAL:" ./logs/*.markdup.log
+############################################################################################################ BigWig Generation
+vim generate_bw.sh
+
+#################################################
+#!/bin/bash
+
+set -euo pipefail
+
+cd ~/chip_seq/GSE191027
+
+mkdir -p bw logs
+
+threads=16
+jobs=3
+
+export threads
+
+generate_bw() {
+
+    local srr="$1"
+
+    echo "========== Processing ${srr} =========="
+    date
+
+    # Generate CPM-normalized BigWig
+    bamCoverage \
+        -b ./bam/${srr}.final.bam \
+        -o ./bw/${srr}.bw \
+        --outFileFormat bigwig \
+        --binSize 10 \
+        --normalizeUsing CPM \
+        --numberOfProcessors "${threads}" \
+        > ./logs/${srr}.bamCoverage.log 2>&1
+
+    echo "========== ${srr} completed =========="
+    date
+}
+
+export -f generate_bw
+
+printf '%s\n' SRR172445{35..41} | \
+    xargs -P "${jobs}" -n 1 bash -c \
+    'set -euo pipefail; generate_bw "$1"' _
+
+echo "All BigWig files completed!"
+#################################################
+bash -n generate_bw.sh
+set -o pipefail
+bash generate_bw.sh 2>&1 | tee generate_bw.log
+
+##################################################################################################Downstream Analysis in IGV
