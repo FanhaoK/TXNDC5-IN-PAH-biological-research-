@@ -3,7 +3,7 @@ library(ggplot2)
 library(scales)
 ######################################################
 seu_anno <- readRDS("data/seu_anno.rds")
-###################################################### Fig1 K
+###################################################### Fig1 G
 
 DimPlot(
   seu_anno,
@@ -17,7 +17,7 @@ DimPlot(
   group.by = "group",
   label = TRUE
 )
-######################################################Fig1 L
+######################################################Fig1 H
 df <- FetchData(
   seu_anno,
   vars = c("TXNDC5", "celltype_fine")
@@ -104,7 +104,7 @@ ggsave(
   width =6.09,
   height = 5.33
 )
-######################################################Fig1 M
+######################################################Fig1 I
 DefaultAssay(seu_endo) <- "RNA"
 
 
@@ -227,7 +227,7 @@ ggsave(
   dpi = 1200
 )
 
-######################################################FigS9 E,H
+######################################################Fig 6 A,E
 seu_endo <- NormalizeData(seu_endo)
 seu_endo <- FindVariableFeatures(seu_endo, nfeatures = 3000)
 seu_endo <- ScaleData(seu_endo)
@@ -245,7 +245,7 @@ seu_endo <- RunUMAP(seu_endo, reduction = "harmony", dims = 1:i)
 DimPlot(seu_endo, reduction = "umap", label = TRUE,pt.size = 1,group.by = "endo_annotation")
 DimPlot(seu_endo, reduction = "umap", group.by = "group",pt.size = 2)
 
-######################################################FigS9 F
+######################################################Fig 6 B
 genes <- c(
   "APLN", "CA4","EDNRB",
   "FTL", "FABP4","CTSB","TXNDC5", "BGN", "SNAI1"
@@ -299,7 +299,7 @@ ggsave(
 )
 
 
-######################################################FigS9 G
+######################################################Fig 6 C
 ### ECM producing ECs
 seu_ecmec <- subset(
   seu_endo,
@@ -433,7 +433,7 @@ ggsave(
 )
 
 
-######################################################FigS9 I
+######################################################Fig 6 F
 
 #1. Contingency Table of Raw Cell Counts
 
@@ -571,7 +571,7 @@ ggsave(
 )
 
 
-######################################################FigS9 J
+######################################################Fig 6 G
 plot_data <- DotPlot(
   seu_endo,
   features = c("TXNDC5", "BGN","CCN2","FN1"),
